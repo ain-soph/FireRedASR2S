@@ -157,6 +157,10 @@ class FireRedAsr2:
                     results[-1]["wav"] = wav
                 if self.config.return_timestamp:
                     results[-1]["timestamp"] = self._get_and_fix_timestamp(hyp, hyp_ids, dur)
+                    # per word: mean confidence of its tokens (the same mean as the utterance confidence)
+                    tc = hyp["token_confidences"].float().cpu()
+                    results[-1]["word_confidences"] = [round(float(tc[g].mean()), 3) if g else None
+                                                       for g in self._last_word_token_groups]
             return results
 
         elif self.asr_type == "llm":
@@ -229,7 +233,8 @@ class FireRedAsr2:
                 logger.info(f"end before {timestamp[idx]}")
                 timestamp[idx][2] = dur - i*0.001
                 logger.info(f"end after {timestamp[idx]}")
-        timestamp = self.tokenizer.merge_spm_timestamp(timestamp)
+        timestamp, groups = self.tokenizer.merge_spm_timestamp(timestamp, return_groups=True)
+        self._last_word_token_groups = groups
         return timestamp
 
 

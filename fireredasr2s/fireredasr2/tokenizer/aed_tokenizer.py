@@ -68,10 +68,13 @@ class ChineseCharEnglishSpmTokenizer:
             s = s.replace(self.SPM_SPACE, ' ').strip()
         return s
 
-    def merge_spm_timestamp(self, timestamp):
+    def merge_spm_timestamp(self, timestamp, return_groups=False):
+        """return_groups: also return, per merged word, the indices of the tokens it was made of."""
         merged_timestamp = []
+        groups = []
         i = 0
         while i < len(timestamp):
+            first = i
             token, start, end = timestamp[i]
             if token.startswith(self.SPM_SPACE):
                 token = token.replace(self.SPM_SPACE, "")
@@ -90,4 +93,5 @@ class ChineseCharEnglishSpmTokenizer:
             else:
                 i += 1
             merged_timestamp.append((token, start, end))
-        return merged_timestamp
+            groups.append(list(range(first, i)))
+        return (merged_timestamp, groups) if return_groups else merged_timestamp
