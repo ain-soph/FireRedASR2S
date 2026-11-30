@@ -163,7 +163,10 @@ class TransformerDecoder(nn.Module):
                 confidence = confidence.mean()
                 new_hyp = {
                     "yseq": nbest_ys[n, i, 1:nbest_ys_lengths[n, i]],
-                    "confidence": confidence
+                    "confidence": confidence,
+                    # per output token (same values the mean above is taken over)
+                    "token_confidences": nbest_confidences[n, i, 1:nbest_ys_lengths[n, i]],
+                    "score": -score,
                 }
                 n_nbest_hyps.append(new_hyp)
             nbest_hyps.append(n_nbest_hyps)

@@ -1,5 +1,6 @@
 # Copyright 2026 Xiaohongshu. (Author: Kaituo Xu)
 
+import logging
 import traceback
 
 import torch
@@ -8,6 +9,8 @@ import torchaudio
 from .module.conformer_encoder import ConformerEncoder
 from .module.ctc import CTC
 from .module.transformer_decoder import TransformerDecoder
+
+logger = logging.getLogger(__name__)
 
 
 class FireRedAsrAed(torch.nn.Module):

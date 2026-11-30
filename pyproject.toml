@@ -10,22 +10,22 @@ readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies = [
-    "torch==2.10.0",
-    "torchaudio==2.10.0",
-    "transformers==5.1.0",
-    "numpy==2.4.2",
-    "cn2an==0.5.23",
-    "kaldiio==2.18.1",
-    "sentencepiece==0.2.1",
-    "soundfile==0.13.1",
-    "textgrid==1.6.1",
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
+    "transformers>=5.1.0",
+    "numpy>=2.4.2",
+    "kaldiio>=2.18.1",
+    "kaldi-native-fbank>=1.15",
+    "sentencepiece>=0.2.1",
+    "soundfile>=0.13.1",
 ]
+
+[project.optional-dependencies]
+# command-line tool (TextGrid output) and the WER script's number normalisation
+cli = ["textgrid>=1.6.1", "cn2an>=0.5.23"]
 
 [project.scripts]
 fireredasr2s-cli = "fireredasr2s.fireredasr2s_cli:cli_main"
 
 [tool.setuptools.packages.find]
 include = ["fireredasr2s*"]
-
-[tool.uv.pip]
-extra-index-url = ["https://download.pytorch.org/whl/cu118"]

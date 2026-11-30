@@ -1,5 +1,6 @@
 # Copyright 2026 Xiaohongshu. (Author: Kaituo Xu)
 
+import argparse
 import logging
 import os
 import re
@@ -18,11 +19,20 @@ from .tokenizer.aed_tokenizer import ChineseCharEnglishSpmTokenizer
 from .tokenizer.llm_tokenizer import LlmTokenizerWrapper
 
 logger = logging.getLogger(__name__)
+torch.serialization.add_safe_globals([argparse.Namespace])  # checkpoints store their training args
+
+
+def resolve_device(config):
+    """config.device if set, else cuda when config.use_gpu, else cpu."""
+    if getattr(config, "device", ""):
+        return torch.device(config.device)
+    return torch.device("cuda" if config.use_gpu else "cpu")
 
 
 @dataclass
 class FireRedAsr2Config:
     use_gpu: bool = True
+    device: str = ""  # torch device ("cuda", "mps", "cpu", ...); empty = cuda if use_gpu else cpu
     use_half: bool = False
     beam_size: int = 3
     nbest: int = 1
@@ -80,15 +90,16 @@ class FireRedAsr2:
         self.elm = elm
         self.config = config
         logger.info(self.config)
-        if self.config.use_gpu:
+        self.device = resolve_device(self.config)
+        if self.device.type != "cpu":
             if self.config.use_half:
-                if torch.cuda.is_bf16_supported():
-                    self.model.bfloat16()
-                else:
+                if self.device.type == "cuda" and not torch.cuda.is_bf16_supported():
                     self.model.half()
-            self.model.cuda()
+                else:
+                    self.model.bfloat16()
+            self.model.to(self.device)
             if self.elm:
-                self.elm.cuda()
+                self.elm.to(self.device)
         else:
             self.model.cpu()
 
@@ -104,13 +115,10 @@ class FireRedAsr2:
             traceback.print_exc()
             return [{"uttid": uttid, "text":""} for uttid in batch_uttid_origin]
         total_dur = sum(durs)
-        if self.config.use_gpu:
-            feats, lengths = feats.cuda(), lengths.cuda()
+        if self.device.type != "cpu":
+            feats, lengths = feats.to(self.device), lengths.to(self.device)
             if self.config.use_half:
-                if torch.cuda.is_bf16_supported():
-                    feats = feats.bfloat16()
-                else:
-                    feats = feats.half()
+                feats = feats.to(next(self.model.parameters()).dtype)
 
         if self.asr_type == "aed":
             start_time = time.time()
@@ -143,6 +151,7 @@ class FireRedAsr2:
                 text = re.sub(r"(<blank>)|(<sil>)", "", text)
                 results.append({"uttid": uttid, "text": text.lower(),
                     "confidence": round(hyp["confidence"].cpu().item(), 3),
+                    "token_confidences": [round(float(c), 3) for c in hyp["token_confidences"].cpu()],
                     "dur_s": round(dur, 3), "rtf": f"{rtf:.4f}"})
                 if type(wav) == str:
                     results[-1]["wav"] = wav
@@ -155,9 +164,9 @@ class FireRedAsr2:
                 LlmTokenizerWrapper.preprocess_texts(
                     origin_texts=[""]*feats.size(0), tokenizer=self.tokenizer,
                     max_len=128, decode=True)
-            if self.config.use_gpu:
-                input_ids = input_ids.cuda()
-                attention_mask = attention_mask.cuda()
+            if self.device.type != "cpu":
+                input_ids = input_ids.to(self.device)
+                attention_mask = attention_mask.to(self.device)
             start_time = time.time()
 
             try:
@@ -225,14 +234,14 @@ class FireRedAsr2:
 
 
 def load_fireredasr_aed_model(model_path):
-    package = torch.load(model_path, map_location=lambda storage, loc: storage, weights_only=False)
+    package = torch.load(model_path, map_location=lambda storage, loc: storage, weights_only=True)
     model = FireRedAsrAed.from_args(package["args"])
     model.load_state_dict(package["model_state_dict"], strict=False)
     return model
 
 
 def load_firered_llm_model_and_tokenizer(model_path, encoder_path, llm_dir):
-    package = torch.load(model_path, map_location=lambda storage, loc: storage, weights_only=False)
+    package = torch.load(model_path, map_location=lambda storage, loc: storage, weights_only=True)
     package["args"].encoder_path = encoder_path
     package["args"].llm_dir = llm_dir
     model = FireRedAsrLlm.from_args(package["args"])
@@ -241,7 +250,7 @@ def load_firered_llm_model_and_tokenizer(model_path, encoder_path, llm_dir):
     return model, tokenizer
 
 def load_lstm_lm(model_path):
-    package = torch.load(model_path, map_location=lambda storage, loc: storage, weights_only=False)
+    package = torch.load(model_path, map_location=lambda storage, loc: storage, weights_only=True)
     model = LstmLm.from_args(package["args"])
     model.load_state_dict(package["model_state_dict"], strict=False)
     return model

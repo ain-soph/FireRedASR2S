@@ -1,11 +1,14 @@
 # Copyright 2026 Xiaohongshu. (Author: Kaituo Xu, Junjie Chen)
 
 import logging
+import argparse
 import os
 import re
 from dataclasses import dataclass
 
 import torch
+
+torch.serialization.add_safe_globals([argparse.Namespace])  # checkpoints store their training args
 
 from .data.hf_bert_tokenizer import HfBertTokenizer
 from .models.fireredpunc_bert import FireRedPuncBert
@@ -18,6 +21,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class FireRedPuncConfig:
     use_gpu: bool = True
+    device: str = ""  # torch device; empty = cuda if use_gpu else cpu
     sentence_max_length: int = -1
 
 
@@ -35,10 +39,9 @@ class FireRedPunc:
         self.model_io = model_io
         self.model = model
         self.config = config
-        if self.config.use_gpu:
-            self.model.cuda()
-        else:
-            self.model.cpu()
+        self.device = torch.device(self.config.device) if self.config.device else \
+            torch.device("cuda" if self.config.use_gpu else "cpu")
+        self.model.to(self.device)
 
     @torch.no_grad()
     def process(self, batch_text, batch_uttid=None):
@@ -48,8 +51,8 @@ class FireRedPunc:
 
         # 1. Prepare inputs
         padded_inputs, lengths, txt_tokens = self.model_io.text2tensor(batch_text)
-        if self.config.use_gpu:
-            padded_inputs, lengths = padded_inputs.cuda(), lengths.cuda()
+        if self.device.type != "cpu":
+            padded_inputs, lengths = padded_inputs.to(self.device), lengths.to(self.device)
 
         # 2. Model inference
         logits = self.model.forward_model(padded_inputs, lengths)  # (N,T,C)
@@ -80,8 +83,8 @@ class FireRedPunc:
         # 1. Prepare inputs
         padded_inputs, lengths, batch_txt_tokens, batch_tokens_split_num = \
             self.model_io.timestamp2tensor(batch_timestamp)
-        if self.config.use_gpu:
-            padded_inputs, lengths = padded_inputs.cuda(), lengths.cuda()
+        if self.device.type != "cpu":
+            padded_inputs, lengths = padded_inputs.to(self.device), lengths.to(self.device)
 
         # 2. Model inference
         logits = self.model.forward_model(padded_inputs, lengths)  # (N,T,C)
@@ -196,7 +199,7 @@ class FireRedPunc:
 
 def load_punc_bert_model(model_dir):
     model_path = os.path.join(model_dir, "model.pth.tar")
-    package = torch.load(model_path, map_location=lambda storage, loc: storage, weights_only=False)
+    package = torch.load(model_path, map_location=lambda storage, loc: storage, weights_only=True)
     package["args"].bert = None
     package["args"].pretrained_bert = os.path.join(model_dir, "chinese-lert-base")
     model = FireRedPuncBert.from_args(package["args"])

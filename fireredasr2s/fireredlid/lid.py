@@ -1,5 +1,6 @@
 # Copyright 2026 Xiaohongshu. (Author: Kaituo Xu, Yan Jia)
 
+import argparse
 import os
 import re
 import time
@@ -7,6 +8,8 @@ import traceback
 from dataclasses import dataclass
 
 import torch
+
+torch.serialization.add_safe_globals([argparse.Namespace])  # checkpoints store their training args
 
 from .data.feat import FeatExtractor
 from .models.fireredlid_aed import FireRedLidAed
@@ -17,6 +20,7 @@ from .tokenizer.lid_tokenizer import LidTokenizer
 @dataclass
 class FireRedLidConfig:
     use_gpu: bool = True
+    device: str = ""  # torch device; empty = cuda if use_gpu else cpu
     use_half: bool = False
 
 
@@ -46,10 +50,12 @@ class FireRedLid:
         self.config.softmax_smoothing = 1.25
         self.config.aed_length_penalty = 0.6
         self.config.eos_penalty = 1.0
-        if self.config.use_gpu:
+        self.device = torch.device(self.config.device) if self.config.device else \
+            torch.device("cuda" if self.config.use_gpu else "cpu")
+        if self.device.type != "cpu":
             if self.config.use_half:
                 self.model.half()
-            self.model.cuda()
+            self.model.to(self.device)
         else:
             self.model.cpu()
 
@@ -65,8 +71,8 @@ class FireRedLid:
             traceback.print_exc()
             return [{"uttid": uttid, "lang":""} for uttid in batch_uttid_origin]
         total_dur = sum(durs)
-        if self.config.use_gpu:
-            feats, lengths = feats.cuda(), lengths.cuda()
+        if self.device.type != "cpu":
+            feats, lengths = feats.to(self.device), lengths.to(self.device)
             if self.config.use_half:
                 feats = feats.half()
 
@@ -103,7 +109,7 @@ class FireRedLid:
 
 
 def load_fireredlid_model(model_path):
-    package = torch.load(model_path, map_location=lambda storage, loc: storage, weights_only=False)
+    package = torch.load(model_path, map_location=lambda storage, loc: storage, weights_only=True)
     #print(package["args"])
     model = FireRedLidAed.from_args(package["args"])
     model.load_state_dict(package["model_state_dict"], strict=False)

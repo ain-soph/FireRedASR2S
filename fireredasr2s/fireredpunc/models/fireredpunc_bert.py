@@ -1,6 +1,7 @@
 # Copyright 2026 Xiaohongshu. (Author: Kaituo Xu, Junjie Chen)
 
 import logging
+import os
 
 import torch
 import torch.nn as nn
@@ -13,7 +14,11 @@ class FireRedPuncBert(nn.Module):
     @classmethod
     def from_args(cls, args):
         assert args.pretrained_bert, "just support pretrained bert"
-        args.bert = transformers.BertModel.from_pretrained(f"{args.pretrained_bert}")
+        if any(os.path.isfile(os.path.join(args.pretrained_bert, f))
+               for f in ("pytorch_model.bin", "model.safetensors", "tf_model.h5")):
+            args.bert = transformers.BertModel.from_pretrained(f"{args.pretrained_bert}")
+        else:  # every BERT weight is in model.pth.tar as well: the config is enough
+            args.bert = transformers.BertModel(transformers.BertConfig.from_pretrained(f"{args.pretrained_bert}"))
         args.bert.pooler = None
         args.hidden_size = args.bert.config.hidden_size
         return cls(args)
