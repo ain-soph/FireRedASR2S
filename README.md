@@ -1,3 +1,18 @@
+> **ain-soph fork (`serving` branch, based on upstream 4e7d9aa).** What differs from upstream:
+>
+> | Change | Why | Enable / default | Effect (M5 Ultra) |
+> |---|---|---|---|
+> | Any torch device (`device="mps"`, `"cuda"`, `"cpu"`) in the ASR / LID / Punc configs | run on Apple GPUs (MPS) | `device=` (empty = old `use_gpu`) | AED FP32 on MPS: zh100 37.1 s (b1) / 10.4 s (b16); transcripts identical to the CPU FP32 run (260/260) |
+> | Per-token confidences from the AED beam search | confidence of each token, not only the mean | always (`token_confidences`) | — |
+> | Per-word confidences next to the word timestamps | mark unsure words | with `return_timestamp` (`word_confidences`) | — |
+> | `torch.load(weights_only=True)` for every checkpoint | no pickle code execution on load | always | same weights |
+> | FireRedPunc builds BERT from `chinese-lert-base/config.json` | every weight is in `model.pth.tar` | automatic when no BERT bin | 412 MB `pytorch_model.bin` not needed |
+> | `logger` defined in `fireredasr_aed.py` | timestamp fallback raised `NameError` | always | — |
+> | CTC forced alignment on the CPU when the model runs on MPS | torchaudio has no MPS kernel: every word timestamp was None | automatic | word timestamps on MPS; alignment cost small (60 min 131 s total) |
+> | Dependencies: lower bounds instead of pins, `kaldi-native-fbank` added, CUDA index removed, `textgrid` / `cn2an` as the `cli` extra | install next to current torch / Python 3.15 | — | — |
+>
+> Full numbers: [ain-soph/llm-serving docs/performance.md, "第二批音频模型"](https://github.com/ain-soph/llm-serving/blob/main/docs/performance.md). Upstream PRs: none.
+
 <div align="center">
 <h1>
 FireRedASR2S
