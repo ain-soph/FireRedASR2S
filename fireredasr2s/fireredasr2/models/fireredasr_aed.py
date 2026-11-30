@@ -65,6 +65,10 @@ class FireRedAsrAed(torch.nn.Module):
                     nbest_hyps[n][0]["timestamp"] = None
                     continue
 
+                if n_ctc_logits.device.type not in ("cpu", "cuda"):
+                    # torchaudio's forced_align has CPU and CUDA kernels only (MPS raises NotImplementedError,
+                    # which left every timestamp None); the alignment is cheap, run it on the CPU
+                    n_ctc_logits, y = n_ctc_logits.float().cpu(), y.cpu()
                 alignment, _ = torchaudio.functional.forced_align(
                     n_ctc_logits.unsqueeze(0), y.unsqueeze(0), blank=0)
                 alignment = alignment[0].cpu().tolist()
